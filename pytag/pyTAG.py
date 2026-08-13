@@ -135,7 +135,9 @@ class PyTAG():
         return self._last_obs_vector, reward, done, info
 
     def close(self):
-        jpype.shutdownJVM()
+        # Keep the JVM running because JPype cannot reliably restart it
+        # within the same Python process.
+        return
 
     def is_valid_action(self, action: int) -> bool:
         return self._last_action_mask[action]
