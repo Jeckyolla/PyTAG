@@ -7,8 +7,11 @@ import jpype.imports
 import numpy as np
 from typing import List
 def list_supported_games(as_json=False):
-    tag_jar = os.path.join(os.path.dirname(__file__), 'jars', 'ModernBoardGame.jar')
-    jpype.addClassPath(tag_jar)
+    jars_dir = os.path.join(os.path.dirname(__file__), 'jars')
+    for fname in os.listdir(jars_dir):
+        if fname.endswith(".jar"):
+            jpype.addClassPath(os.path.join(jars_dir, fname))
+
     if not jpype.isJVMStarted():
         jpype.startJVM(convertStrings=False)
     PyTAGEnv = jpype.JClass("core.PyTAG")
@@ -63,10 +66,23 @@ class PyTAG():
         # Initialize the java environment
         gameType = GameType.valueOf(Utils.getArg([""], "game", game_id))
 
-        if agent_ids[0] == "mcts":
-            agents = [get_mcts_with_params(f"~/data/pyTAG/MCTS_for_{game_id}.json")() for agent_id in agent_ids]
-        else:
-            agents = [get_agent_class(agent_id)() for agent_id in agent_ids]
+        mcts_json = os.path.expanduser(f"~/data/pyTAG/MCTS_for_{game_id}.json")
+        agents = []
+        for agent_id in agent_ids:
+            if agent_id == "mcts":
+                if os.path.exists(mcts_json):
+                    agents.append(get_mcts_with_params(mcts_json))
+                else:
+                    agents.append(get_agent_class("mcts")())
+            else:
+                agents.append(get_agent_class(agent_id)())
+
+        # if agent_ids[0] == "mcts":
+        #     agents = [get_mcts_with_params(f"~/data/pyTAG/MCTS_for_{game_id}.json")() for agent_id in agent_ids]
+        # else:
+        #     agents = [get_agent_class(agent_id)() for agent_id in agent_ids]
+
+        
         self._playerID = agent_ids.index("python") # if multiple python agents this is the first one
         self._java_env = PyTAGEnv(gameType, None, jpype.java.util.ArrayList(agents), seed, True)
 
@@ -111,7 +127,9 @@ class PyTAG():
         return self._last_obs_vector, reward, done, info
 
     def close(self):
-        jpype.shutdownJVM()
+        # Keep the JVM running because JPype cannot reliably restart it
+        # within the same Python process.
+        return
 
     def is_valid_action(self, action: int) -> bool:
         return self._last_action_mask[action]
@@ -260,4 +278,3 @@ if __name__ == "__main__":
                 print(f"Game over rewards {rewards} in {steps} steps results =  {wins}")
                 break
     env.close()
-
